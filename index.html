@@ -201,12 +201,28 @@
     .files-title{margin:0;font-size:1.3rem;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
     .files-count{font-size:.85rem;color:var(--muted);font-weight:500;background:var(--bg-elev);padding:3px 10px;border-radius:999px;border:1px solid var(--border)}
     .toolbar{
-      display:grid;grid-template-columns:2fr 1fr auto;gap:10px;
+      display:grid;grid-template-columns:minmax(220px,2fr) minmax(160px,1fr) minmax(360px,1.6fr) auto;gap:10px;
       background:var(--bg-soft);border:1px solid var(--border);border-radius:14px;
-      padding:8px;margin-bottom:18px;box-shadow:var(--shadow-sm);
+      padding:8px;margin-bottom:18px;box-shadow:var(--shadow-sm);align-items:center;
     }
     .toolbar input,.toolbar select{margin:0;background:transparent;border:none;padding:8px 12px}
     .toolbar input:focus,.toolbar select:focus{box-shadow:none}
+    .content-filter{
+      display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 4px;
+      border-left:1px solid var(--border);border-right:1px solid var(--border);
+    }
+    .content-filter-label{font-size:.72rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+    .filter-chip{
+      display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);
+      border-radius:999px;padding:6px 9px;font-size:.78rem;color:var(--text);
+      cursor:pointer;background:var(--bg-elev);user-select:none;transition:all .15s;
+    }
+    .filter-chip:hover{border-color:var(--accent-2);transform:translateY(-1px)}
+    .filter-chip input{width:14px;height:14px;margin:0;accent-color:var(--accent)}
+    @media (max-width: 980px){
+      .toolbar{grid-template-columns:1fr}
+      .content-filter{border-left:none;border-right:none;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:8px 4px}
+    }
 
     .files-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px}
     .empty{
@@ -461,6 +477,13 @@
     <div class="toolbar">
       <input id="search" data-i18n-placeholder="searchPlaceholder" placeholder="🔍 Buscar por título o ID..." />
       <select id="topicFilter"><option value="" data-i18n="allTopics">Todos los temas</option></select>
+      <div class="content-filter" role="group" aria-label="Filtrar por contenido">
+        <span class="content-filter-label" data-i18n="contentFilter">Contenido</span>
+        <label class="filter-chip"><input type="checkbox" name="contentFilter" value="video" /> <span data-i18n="filterVideos">🎬 Videos</span></label>
+        <label class="filter-chip"><input type="checkbox" name="contentFilter" value="subtitle" /> <span data-i18n="filterSubtitles">💬 Subtítulos</span></label>
+        <label class="filter-chip"><input type="checkbox" name="contentFilter" value="mp3" /> <span data-i18n="filterMp3">🎵 MP3</span></label>
+        <label class="filter-chip"><input type="checkbox" name="contentFilter" value="placeholder" /> <span data-i18n="filterPlaceholders">📦 Placeholder</span></label>
+      </div>
       <button class="bulk-btn primary" id="assignFilteredTopic" type="button" data-i18n="assignFilteredTopic">🏷️ Asignar tema a filtrados</button>
     </div>
     <div id="bulkbar" class="bulkbar hidden">
@@ -503,6 +526,7 @@
         advancedCookies:'🔐 Cookies avanzadas (archivo o texto)', uploadCookies:'Subir cookies.txt', pasteCookies:'Cookies Netscape (pegar)',
         processDownload:'⬇️ Procesar descarga', processing:'⏳ Procesando...', hide:'Ocultar',
         filesTitle:'📁 Archivos', searchPlaceholder:'🔍 Buscar por título o ID...', allTopics:'Todos los temas',
+        contentFilter:'Contenido', filterVideos:'🎬 Videos', filterSubtitles:'💬 Subtítulos', filterMp3:'🎵 MP3', filterPlaceholders:'📦 Placeholder',
         assignFilteredTopic:'🏷️ Asignar tema a seleccionados', selectedLabel:'seleccionados', selectAll:'☑ Todos', clear:'✕ Limpiar',
         compressResult:'Zip', videos:'🎬 Videos', subtitles:'💬 Subtítulos', noContent:'📦 Sin contenido', delete:'🗑 Eliminar',
         darkMode:'Modo oscuro', lightMode:'Modo claro', completed:'✓ Completado', completedErrors:'⚠ Completado con {n} error(es)',
@@ -529,6 +553,7 @@
         advancedCookies:'🔐 Advanced cookies (file or text)', uploadCookies:'Upload cookies.txt', pasteCookies:'Netscape cookies (paste)',
         processDownload:'⬇️ Process download', processing:'⏳ Processing...', hide:'Hide',
         filesTitle:'📁 Files', searchPlaceholder:'🔍 Search by title or ID...', allTopics:'All topics',
+        contentFilter:'Content', filterVideos:'🎬 Videos', filterSubtitles:'💬 Subtitles', filterMp3:'🎵 MP3', filterPlaceholders:'📦 Placeholder',
         assignFilteredTopic:'🏷️ Assign topic to selected', selectedLabel:'selected', selectAll:'☑ All', clear:'✕ Clear',
         compressResult:'Zip', videos:'🎬 Videos', subtitles:'💬 Subtitles', noContent:'📦 No content', delete:'🗑 Delete',
         darkMode:'Dark mode', lightMode:'Light mode', completed:'✓ Completed', completedErrors:'⚠ Completed with {n} error(s)',
@@ -797,6 +822,23 @@
       return startJob('/api/fetch-missing', payload, `⬇️ ${label} — ${videoId}`);
     }
     window.fetchMissing = fetchMissing;
+
+    function groupContentFlags(g){
+      const videoFile = g.files.find(f => f.kind === 'video' && !f.is_placeholder);
+      const placeholderFile = g.files.find(f => f.kind === 'video' && f.is_placeholder);
+      const mp3File = g.files.find(f => f.kind === 'audio' && f.path.toLowerCase().endsWith('.mp3'));
+      const subtitleFiles = g.files.filter(f => f.kind === 'subtitle');
+      return {
+        video: !!videoFile,
+        placeholder: !!placeholderFile,
+        mp3: !!mp3File,
+        subtitle: subtitleFiles.length > 0,
+      };
+    }
+
+    function selectedContentFilters(){
+      return [...document.querySelectorAll('input[name="contentFilter"]:checked')].map(i => i.value);
+    }
 
     function renderCard(g){
       const videoId = g.id && !g.id.startsWith('__file__:') ? g.id : null;
@@ -1091,14 +1133,17 @@
         if(seq !== loadFilesSeq) return;
         const search = ($('search').value || '').trim().toLowerCase();
         let topicFilter = ($('topicFilter').value || '').trim().toLowerCase();
+        const contentFilters = selectedContentFilters();
         let groups = groupFiles(j.files || []);
-        const filtersActive = (searchDirty && Boolean(search)) || (topicDirty && Boolean(topicFilter));
+        const filtersActive = (searchDirty && Boolean(search)) || (topicDirty && Boolean(topicFilter)) || contentFilters.length > 0;
         if (filtersActive){
           groups = groups.filter(g => {
             const blob = `${g.id} ${g.topic} ${g.title} ${g.files.map(x => `${x.name} ${x.path}`).join(' ')}`.toLowerCase();
             const bySearch = !search || blob.includes(search);
             const byTopic = !topicFilter || (g.topic || '').toLowerCase() === topicFilter;
-            return bySearch && byTopic;
+            const flags = groupContentFlags(g);
+            const byContent = !contentFilters.length || contentFilters.some(type => flags[type]);
+            return bySearch && byTopic && byContent;
           });
         }
         if(seq !== loadFilesSeq) return;
@@ -1190,6 +1235,9 @@
     };
     $('search').oninput = () => { searchDirty = true; loadFiles(); };
     $('topicFilter').onchange = () => { topicDirty = true; loadFiles(); };
+    document.querySelectorAll('input[name="contentFilter"]').forEach(input => {
+      input.onchange = () => loadFiles();
+    });
 
     $('bulkSelectAll').onclick = () => {
       for(const id of visibleSelectable()) selection.add(id);
