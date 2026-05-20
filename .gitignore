@@ -1,0 +1,50 @@
+# Python caches / bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Downloaded/generated media and bundles
+downloads/
+
+# Local secrets / cookies
+cookies.txt
+*.cookies
+*.cookie
+.env
+.env.*
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+# Logs / temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+
+# Local agent/tooling state
+.agents/
+.codex/
+.atl/
+
+# Backup/copy files
+*~
+*- Kopie.py
+* - Kopie.py
