@@ -545,12 +545,20 @@ def _run_download(payload: dict, job_id: str | None) -> None:
         subtitle_only_placeholder = bool(payload.get("subtitle_only_placeholder", True))
         want_mp3 = bool(payload.get("mp3", False))
         only_mp3 = bool(payload.get("only_mp3", False))
-        split_by_timestamps = bool(payload.get("split", False))
+        split_video_by_timestamps = bool(payload.get("split_video", payload.get("split", False)))
+        split_mp3_by_timestamps = bool(payload.get("split_mp3", False))
         download_description = bool(payload.get("description", False))
 
         if only_mp3:
             download_video_file = False
             want_mp3 = True
+        if split_video_by_timestamps:
+            download_video_file = True
+            only_mp3 = False
+        if split_mp3_by_timestamps:
+            want_mp3 = True
+            if not download_video_file:
+                only_mp3 = True
         extract_mp3 = want_mp3 and download_video_file
 
         cookies_from_browser = (payload.get("cookies_from_browser") or "").strip() or None
@@ -589,7 +597,7 @@ def _run_download(payload: dict, job_id: str | None) -> None:
                 downloader.download_video(
                     u, str(target_dir), download_video_file,
                     cookies_from_browser, cookie_file, selected_langs,
-                    download_description, split_by_timestamps,
+                    download_description, split_video_by_timestamps, split_mp3_by_timestamps,
                     extract_mp3, only_mp3,
                     progress_hook=make_progress_hook(job_id, u),
                 )

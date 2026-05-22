@@ -435,7 +435,8 @@
           <label class="opt"><input type="checkbox" id="mp3" /><span class="icon">🎵</span> <span data-i18n="extractMp3Opt">Extraer MP3</span></label>
           <label class="opt"><input type="checkbox" id="only_mp3" /><span class="icon">🎧</span> <span data-i18n="onlyMp3Opt">Solo MP3 (sin video)</span></label>
           <label class="opt"><input type="checkbox" id="description" /><span class="icon">📝</span> <span data-i18n="descriptionOpt">Descripción</span></label>
-          <label class="opt"><input type="checkbox" id="split" /><span class="icon">✂️</span> <span data-i18n="splitOpt">Dividir por índice de descripción</span></label>
+          <label class="opt"><input type="checkbox" id="split_mp3" /><span class="icon">✂️</span> <span data-i18n="splitMp3Opt">Dividir por índice de descripción MP3</span></label>
+          <label class="opt"><input type="checkbox" id="split_video" /><span class="icon">🎞️</span> <span data-i18n="splitVideoOpt">Dividir por índice de descripción video</span></label>
           <label class="opt"><input type="checkbox" id="subtitle_only_placeholder" checked /><span class="icon">📦</span> <span data-i18n="placeholderOpt">Placeholder .mp4 vacío</span></label>
         </div>
       </div>
@@ -521,7 +522,7 @@
         topicLabel:'Tema / Categoría', topicPlaceholder:'Ej: Música, Cursos, Podcasts...',
         subtitleLanguages:'🌐 Idiomas de subtítulos', optionsSection:'⚙️ Opciones',
         downloadVideoOpt:'Descargar video (.mp4)', extractMp3Opt:'Extraer MP3', onlyMp3Opt:'Solo MP3 (sin video)',
-        descriptionOpt:'Descripción', splitOpt:'Dividir por índice de descripción', placeholderOpt:'Placeholder .mp4 vacío',
+        descriptionOpt:'Descripción', splitMp3Opt:'Dividir por índice de descripción MP3', splitVideoOpt:'Dividir por índice de descripción video', placeholderOpt:'Placeholder .mp4 vacío',
         advancedCookies:'🔐 Cookies avanzadas (archivo o texto)', uploadCookies:'Subir cookies.txt', pasteCookies:'Cookies Netscape (pegar)',
         processDownload:'⬇️ Procesar descarga', processing:'⏳ Procesando...', hide:'Ocultar',
         filesTitle:'📁 Archivos', searchPlaceholder:'🔍 Buscar por título o ID...', allTopics:'Todos los temas',
@@ -548,7 +549,7 @@
         topicLabel:'Topic / Category', topicPlaceholder:'E.g. Music, Courses, Podcasts...',
         subtitleLanguages:'🌐 Subtitle languages', optionsSection:'⚙️ Options',
         downloadVideoOpt:'Download video (.mp4)', extractMp3Opt:'Extract MP3', onlyMp3Opt:'MP3 only (no video)',
-        descriptionOpt:'Description', splitOpt:'Split by description index', placeholderOpt:'Empty .mp4 placeholder',
+        descriptionOpt:'Description', splitMp3Opt:'Split by description index MP3', splitVideoOpt:'Split by description index video', placeholderOpt:'Empty .mp4 placeholder',
         advancedCookies:'🔐 Advanced cookies (file or text)', uploadCookies:'Upload cookies.txt', pasteCookies:'Netscape cookies (paste)',
         processDownload:'⬇️ Process download', processing:'⏳ Processing...', hide:'Hide',
         filesTitle:'📁 Files', searchPlaceholder:'🔍 Search by title or ID...', allTopics:'All topics',
@@ -1213,7 +1214,8 @@
           description: $('description').checked,
           mp3: $('mp3').checked,
           only_mp3: $('only_mp3').checked,
-          split: $('split').checked,
+          split_mp3: $('split_mp3').checked,
+          split_video: $('split_video').checked,
           subtitle_only_placeholder: $('subtitle_only_placeholder').checked,
           cookies_text: $('cookies_text').value,
         };

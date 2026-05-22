@@ -9,6 +9,7 @@ import sys
 import re
 import subprocess
 import yt_dlp
+from pathlib import Path
 
 # android works without a JS runtime and gives reliable results
 EXTRACTOR_ARGS = {"youtube": {"player_client": ["android"]}}
@@ -83,6 +84,116 @@ def secs_to_hms(s: int) -> str:
     return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d}"
 
 
+def _srt_timestamp_to_ms(value: str) -> int:
+    h, m, rest = value.replace('.', ',').split(':')
+    s, ms = rest.split(',')
+    return ((int(h) * 3600 + int(m) * 60 + int(s)) * 1000) + int(ms.ljust(3, '0')[:3])
+
+
+def _ms_to_srt_timestamp(value: int) -> str:
+    value = max(0, int(value))
+    ms = value % 1000
+    total = value // 1000
+    s = total % 60
+    total //= 60
+    m = total % 60
+    h = total // 60
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+_SRT_TIME_RE = re.compile(
+    r'(?P<start>\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*'
+    r'(?P<end>\d{2}:\d{2}:\d{2}[,.]\d{3})(?P<settings>[^\n\r]*)'
+)
+
+
+def split_srt_by_timestamps(
+    subtitle_path: str,
+    timestamps: list[tuple[int, str]],
+    output_folder: str,
+    duration: int | None,
+) -> list[str]:
+    """Create per-chunk SRT files clipped and shifted to each split media segment."""
+    src = Path(subtitle_path)
+    try:
+        text = src.read_text(encoding='utf-8-sig')
+    except UnicodeDecodeError:
+        text = src.read_text(encoding='utf-8', errors='replace')
+
+    cues: list[tuple[int, int, str, str]] = []
+    for block in re.split(r'\n\s*\n', text.strip()):
+        lines = block.strip().splitlines()
+        if not lines:
+            continue
+        time_idx = next((i for i, line in enumerate(lines) if '-->' in line), -1)
+        if time_idx < 0:
+            continue
+        m = _SRT_TIME_RE.search(lines[time_idx])
+        if not m:
+            continue
+        cue_text = '\n'.join(lines[time_idx + 1:]).strip()
+        if not cue_text:
+            continue
+        cues.append((
+            _srt_timestamp_to_ms(m.group('start')),
+            _srt_timestamp_to_ms(m.group('end')),
+            m.group('settings') or '',
+            cue_text,
+        ))
+
+    if not cues:
+        return []
+
+    created: list[str] = []
+    stem = src.stem
+    suffix = ''
+    # Original files are normally <base>.<lang>.srt; keep just ".<lang>" for chunks.
+    if '.' in stem:
+        suffix = '.' + stem.rsplit('.', 1)[1]
+
+    for i, (start_sec, title) in enumerate(timestamps):
+        end_sec = timestamps[i + 1][0] if i + 1 < len(timestamps) else duration
+        start_ms = start_sec * 1000
+        end_ms = (end_sec * 1000) if end_sec is not None else None
+        chunk_stem = f"{i + 1:02d} - {sanitize_filename(title)}"
+
+        lines: list[str] = []
+        cue_no = 1
+        for cue_start, cue_end, settings, cue_text in cues:
+            if cue_end <= start_ms:
+                continue
+            if end_ms is not None and cue_start >= end_ms:
+                continue
+            clipped_start = max(cue_start, start_ms) - start_ms
+            clipped_end = (min(cue_end, end_ms) if end_ms is not None else cue_end) - start_ms
+            if clipped_end <= clipped_start:
+                continue
+            lines.extend([
+                str(cue_no),
+                f"{_ms_to_srt_timestamp(clipped_start)} --> {_ms_to_srt_timestamp(clipped_end)}{settings}",
+                cue_text,
+                '',
+            ])
+            cue_no += 1
+
+        if lines:
+            out_path = os.path.join(output_folder, f"{chunk_stem}{suffix}.srt")
+            Path(out_path).write_text('\n'.join(lines), encoding='utf-8')
+            created.append(out_path)
+
+    return created
+
+
+def find_downloaded_subtitles(output_dir: str, base_name: str) -> list[str]:
+    """Return downloaded SRT subtitle files for the original media base name."""
+    base = base_name + '.'
+    found: list[str] = []
+    for item in os.listdir(output_dir):
+        if item.startswith(base) and item.endswith('.srt'):
+            found.append(os.path.join(output_dir, item))
+    return sorted(found)
+
+
 def split_media_by_timestamps(
     media_path: str,
     timestamps: list[tuple[int, str]],
@@ -114,7 +225,7 @@ def split_media_by_timestamps(
         else:
             created.append(out_path)
 
-    print(f"  Split complete: {len(timestamps)} tracks in {os.path.basename(folder)}/")
+    print(f"  Split complete: {len(created)} tracks in {os.path.basename(folder)}/")
     return created
 
 
@@ -230,7 +341,8 @@ def download_video(
     cookies_file: str | None,
     wanted_langs: list[str] | None = None,
     download_description: bool = False,
-    split_by_timestamps: bool = False,
+    split_video_by_timestamps: bool = False,
+    split_mp3_by_timestamps: bool = False,
     extract_mp3: bool = False,
     only_mp3: bool = False,
     progress_hook=None,
@@ -290,32 +402,55 @@ def download_video(
             open(placeholder, 'w').close()
             print(f"  Created empty placeholder: {os.path.basename(placeholder)}")
 
+    if download_description:
+        desc_src = out_path + '.description'
+        desc_dst = out_path + '.description.txt'
+        if os.path.exists(desc_src):
+            os.replace(desc_src, desc_dst)
+            print(f"  Saved description as: {os.path.basename(desc_dst)}")
+
     # Extract MP3 from downloaded video when --video --mp3
     if extract_mp3 and download_video_file:
         mp3_file = out_path + '.mp3'
         print(f"  Extracting MP3 → {os.path.basename(mp3_file)}")
         extract_mp3_from_file(out_path + '.mp4', mp3_file)
 
-    # Split by timestamps (works for both .mp4 and .mp3)
-    if split_by_timestamps and (download_video_file or only_mp3):
+    # Split by timestamps. MP3 and video are separate actions, but both reuse the
+    # same folder named after the original output file stem.
+    if split_video_by_timestamps or split_mp3_by_timestamps:
         description = info.get('description', '') or ''
         timestamps = parse_timestamps(description)
         if timestamps:
-            media_ext = '.mp3' if only_mp3 else '.mp4'
-            media_file = out_path + media_ext
-            if os.path.exists(media_file):
-                split_files = split_media_by_timestamps(
-                    media_file, timestamps, output_dir,
-                    info.get('title', base_name),
-                    info.get('duration'),
-                )
-                # When --video --mp3 --split: also produce mp3 track per split
-                if extract_mp3 and download_video_file and split_files:
-                    print(f"  Extracting MP3 from {len(split_files)} tracks...")
-                    for f in split_files:
-                        extract_mp3_from_file(f, f[:-4] + '.mp3')
-            else:
-                print(f"  [WARN] Media file not found for splitting: {media_file}")
+            split_folder = os.path.join(output_dir, base_name)
+
+            if split_video_by_timestamps:
+                media_file = out_path + '.mp4'
+                if os.path.exists(media_file):
+                    split_media_by_timestamps(
+                        media_file, timestamps, output_dir, base_name, info.get('duration')
+                    )
+                else:
+                    print(f"  [WARN] Video file not found for splitting: {media_file}")
+
+            if split_mp3_by_timestamps:
+                media_file = out_path + '.mp3'
+                if os.path.exists(media_file):
+                    split_media_by_timestamps(
+                        media_file, timestamps, output_dir, base_name, info.get('duration')
+                    )
+                else:
+                    print(f"  [WARN] MP3 file not found for splitting: {media_file}")
+
+            subtitle_files = find_downloaded_subtitles(output_dir, base_name)
+            if subtitle_files and os.path.isdir(split_folder):
+                subtitle_count = 0
+                for subtitle_file in subtitle_files:
+                    subtitle_count += len(split_srt_by_timestamps(
+                        subtitle_file, timestamps, split_folder, info.get('duration')
+                    ))
+                print(f"  Created synchronized chunk subtitles: {subtitle_count}")
+            elif not subtitle_files:
+                print("  No original .srt subtitles found for chunk subtitle generation.")
         else:
             print(f"  No timestamps found in description — skipping split.")
 
@@ -334,7 +469,7 @@ def ask_download_video() -> bool:
 
 def ask_download_description() -> bool:
     while True:
-        answer = input("Download video description to .description file? [y/n]: ").strip().lower()
+        answer = input("Download video description to .description.txt file? [y/n]: ").strip().lower()
         if answer in ('y', 'yes'):
             return True
         if answer in ('n', 'no'):
@@ -354,9 +489,9 @@ def ask_mp3(with_video: bool) -> bool:
         print("Please enter 'y' or 'n'.")
 
 
-def ask_split_by_timestamps() -> bool:
+def ask_split_by_timestamps(label: str) -> bool:
     while True:
-        answer = input("Split compilation by timestamps found in description? [y/n]: ").strip().lower()
+        answer = input(f"Split {label} by timestamps found in description? [y/n]: ").strip().lower()
         if answer in ('y', 'yes'):
             return True
         if answer in ('n', 'no'):
@@ -391,7 +526,7 @@ Examples:
                         help='Skip video download, only get subtitles (skip prompt)')
 
     parser.add_argument('--description', action='store_true', default=None,
-                        help='Save video description to .description file (skip prompt)')
+                        help='Save video description to .description.txt file (skip prompt)')
     parser.add_argument('--no-description', dest='description', action='store_false',
                         help='Skip description download (skip prompt)')
 
@@ -403,9 +538,17 @@ Examples:
                         help='Download audio only as MP3, no video (implies --no-video --mp3)')
 
     parser.add_argument('--split', action='store_true', default=None,
-                        help='Split compilation video/audio by timestamps in description (skip prompt)')
+                        help='Legacy: split downloaded media by timestamps in description (skip prompt)')
     parser.add_argument('--no-split', dest='split', action='store_false',
                         help='Skip timestamp splitting (skip prompt)')
+    parser.add_argument('--split-video', action='store_true', default=None,
+                        help='Split downloaded video by timestamps in description (skip prompt)')
+    parser.add_argument('--no-split-video', dest='split_video', action='store_false',
+                        help='Skip video timestamp splitting (skip prompt)')
+    parser.add_argument('--split-mp3', action='store_true', default=None,
+                        help='Split downloaded/generated MP3 by timestamps in description (skip prompt)')
+    parser.add_argument('--no-split-mp3', dest='split_mp3', action='store_false',
+                        help='Skip MP3 timestamp splitting (skip prompt)')
 
     cookie_group = parser.add_mutually_exclusive_group()
     cookie_group.add_argument(
@@ -451,6 +594,11 @@ def main() -> None:
         else:
             want_mp3 = args.mp3
 
+    if args.split_mp3:
+        want_mp3 = True
+    if args.split_video:
+        download_video_file = True
+
     only_mp3 = want_mp3 and not download_video_file
     extract_mp3 = want_mp3 and download_video_file
 
@@ -459,16 +607,25 @@ def main() -> None:
     else:
         download_description = args.description
 
-    can_split = download_video_file or only_mp3
-    if can_split:
-        if args.split is None:
-            split_by_timestamps = ask_split_by_timestamps()
-        else:
-            split_by_timestamps = args.split
+    if args.split is not None:
+        split_video_by_timestamps = bool(args.split and download_video_file)
+        split_mp3_by_timestamps = bool(args.split and want_mp3)
+        if args.split and not (download_video_file or want_mp3):
+            print("[WARN] --split requires video or MP3 download; ignoring.")
     else:
-        if args.split:
-            print("[WARN] --split requires video or audio download; ignoring.")
-        split_by_timestamps = False
+        if args.split_video is None:
+            split_video_by_timestamps = ask_split_by_timestamps("video") if download_video_file else False
+        else:
+            split_video_by_timestamps = bool(args.split_video and download_video_file)
+            if args.split_video and not download_video_file:
+                print("[WARN] --split-video requires video download; ignoring.")
+
+        if args.split_mp3 is None:
+            split_mp3_by_timestamps = ask_split_by_timestamps("MP3") if want_mp3 else False
+        else:
+            split_mp3_by_timestamps = bool(args.split_mp3 and want_mp3)
+            if args.split_mp3 and not want_mp3:
+                print("[WARN] --split-mp3 requires MP3 generation/download; ignoring.")
 
     if only_mp3:
         action = "MP3 only"
@@ -512,7 +669,7 @@ def main() -> None:
             url, args.output, download_video_file,
             args.cookies_from_browser, args.cookies,
             DEFAULT_WANTED_LANGS,
-            download_description, split_by_timestamps,
+            download_description, split_video_by_timestamps, split_mp3_by_timestamps,
             extract_mp3, only_mp3,
         )
 

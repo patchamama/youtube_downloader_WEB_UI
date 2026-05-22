@@ -97,7 +97,8 @@ The subtitle selector is intentionally limited to these languages:
 | Extract MP3 | Creates an MP3 from the downloaded video. |
 | MP3 only | Downloads audio only as MP3 without keeping video. |
 | Description | Saves the video description when available. |
-| Split by description index | Splits long media using timestamps found in the description. |
+| Split by description index MP3 | Splits MP3/audio using timestamps found in the description, into a folder named after the original file. |
+| Split by description index video | Splits video using timestamps found in the description, into a folder named after the original file. |
 | Empty `.mp4` placeholder | Creates an empty video placeholder for subtitle-only cards. |
 
 ### Card view
@@ -204,7 +205,9 @@ python downloader.py --file urls.txt
 | `--description` | Save video descriptions. |
 | `--mp3` | Generate MP3 audio. |
 | `--only-mp3` | Download audio as MP3 only. |
-| `--split` | Split media by timestamps found in the description. |
+| `--split` | Legacy shortcut: split downloaded media by timestamps found in the description. |
+| `--split-mp3` | Split generated/downloaded MP3 by timestamps found in the description. |
+| `--split-video` | Split downloaded video by timestamps found in the description. |
 | `--cookies-from-browser` | Load cookies from a browser profile. |
 | `--cookies` | Use a Netscape-format cookies file. |
 
