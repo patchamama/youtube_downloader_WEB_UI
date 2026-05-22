@@ -231,6 +231,8 @@ The web frontend talks to `webapp.py` through local HTTP endpoints.
 - The frontend is a single `index.html` file with embedded CSS and JavaScript.
 - The backend is a lightweight Python `http.server` app in `webapp.py`.
 - `downloader.py` contains the reusable `yt-dlp` download logic.
+- The app version lives in `VERSION`, is exposed by `GET /api/version`, and is shown in the header.
+- Before every commit + push, increment the version in `VERSION`.
 - Progress updates use Server-Sent Events rather than WebSockets.
 - Heavy local/generated folders are ignored by Git.
 

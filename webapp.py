@@ -21,6 +21,8 @@ import downloader
 ROOT = Path(__file__).resolve().parent
 DOWNLOADS_DIR = ROOT / "downloads"
 INDEX_FILE = ROOT / "index.html"
+FAVICON_FILE = ROOT / "favicon.svg"
+VERSION_FILE = ROOT / "VERSION"
 META_FILE = DOWNLOADS_DIR / ".meta.json"
 BUNDLES_DIRNAME = "_bundles"
 
@@ -47,6 +49,13 @@ def emit(job_id: str | None, event: str, data: dict) -> None:
     if not job_id:
         return
     _job_q(job_id).put((event, data))
+
+
+def app_version() -> str:
+    try:
+        return VERSION_FILE.read_text(encoding="utf-8").strip() or "0.0.0"
+    except FileNotFoundError:
+        return "0.0.0"
 
 
 def _sanitize_topic(topic: str) -> str:
@@ -764,6 +773,10 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/":
             return self._send_file(INDEX_FILE, "text/html; charset=utf-8")
+        if parsed.path == "/favicon.svg":
+            return self._send_file(FAVICON_FILE, "image/svg+xml")
+        if parsed.path == "/api/version":
+            return self._send_json({"version": app_version()})
         if parsed.path == "/api/files":
             return self._send_json({"files": list_files()})
         if parsed.path == "/api/topics":

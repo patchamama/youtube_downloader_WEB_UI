@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>YouTube Downloader</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     :root{
       --bg:#f3f5fb;
@@ -70,6 +71,12 @@
     }
     .brand-title{margin:0;font-size:1.45rem;font-weight:700;letter-spacing:-.02em}
     .brand-sub{margin:2px 0 0;color:var(--muted);font-size:.9rem}
+    .brand-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+    .version-badge{
+      display:inline-flex;align-items:center;gap:5px;width:max-content;
+      color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%, var(--border));
+      border-radius:999px;padding:3px 9px;font-size:.74rem;font-weight:700;letter-spacing:.02em;
+    }
     .toggle{
       border:1px solid var(--border);background:var(--bg-soft);color:var(--text);
       border-radius:999px;padding:9px 16px;cursor:pointer;font-size:.9rem;
@@ -404,6 +411,9 @@
         <div>
           <h1 class="brand-title">YouTube Downloader</h1>
           <p class="brand-sub" data-i18n="brandSub">Descarga videos, subtítulos y audio con un click.</p>
+          <div class="brand-meta">
+            <span class="version-badge" title="Application version">v<span id="appVersion">…</span></span>
+          </div>
         </div>
       </div>
       <button id="langToggle" class="toggle" title="Cambiar idioma / Change language">🌐 <span id="langLabel">ES</span></button>
@@ -509,6 +519,7 @@
 
   <script>
     const $ = id => document.getElementById(id);
+    let APP_VERSION = '…';
     const body = document.body;
     let searchDirty = false, topicDirty = false;
     const selection = new Set();
@@ -582,6 +593,7 @@
       uiLang = lang === 'en' ? 'en' : 'es';
       localStorage.setItem('uiLang', uiLang);
       document.documentElement.lang = uiLang;
+      $('appVersion').textContent = APP_VERSION;
       $('langLabel').textContent = uiLang.toUpperCase();
       document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
       document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
@@ -744,6 +756,17 @@
       $('themeIcon').textContent = theme === 'dark' ? '☀️' : '🌙';
       $('themeLabel').textContent = theme === 'dark' ? t('lightMode') : t('darkMode');
       localStorage.setItem('theme', theme);
+    }
+
+    async function loadVersion(){
+      try{
+        const r = await fetch('/api/version', {cache:'no-store'});
+        const j = await r.json();
+        APP_VERSION = j.version || APP_VERSION;
+      }catch(_e){
+        APP_VERSION = 'unknown';
+      }
+      $('appVersion').textContent = APP_VERSION;
     }
 
     function buildLangChips(){
@@ -1254,6 +1277,7 @@
 
     buildLangChips();
     applyLanguage(uiLang);
+    loadVersion();
     applyTheme(localStorage.getItem('theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
     refreshAll();
   </script>
